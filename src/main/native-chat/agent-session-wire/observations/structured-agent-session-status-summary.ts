@@ -123,14 +123,19 @@ export function structuredAgentSessionStatusSummary({
 
 /** Marks chats whose pinned account runs a host program, which need no managed install. */
 export function structuredSummaryHostProgram(
-  record: Pick<AgentSessionConversationView, 'provider' | 'accountHome'> | null
-): Pick<AgentSessionStatusSummary, 'hostProgram'> {
-  return record &&
-    structuredAgentRuntimeMetadata(record.provider)?.definition.runsHostProgram?.(
-      record.accountHome
-    )
-    ? { hostProgram: true }
-    : {}
+  record: Pick<
+    AgentSessionConversationView,
+    'provider' | 'accountHome' | 'providerHandleChain'
+  > | null
+): Pick<AgentSessionStatusSummary, 'hostProgram' | 'ownLogin'> {
+  const definition = record && structuredAgentRuntimeMetadata(record.provider)?.definition
+  if (!record || !definition?.runsHostProgram?.(record.accountHome)) {
+    return {}
+  }
+  // Before its first conversation a chat follows the saved method, so it keeps no login yet.
+  return record.providerHandleChain.length > 0 && definition.usesOwnLogin?.(record.accountHome)
+    ? { hostProgram: true, ownLogin: true }
+    : { hostProgram: true }
 }
 
 type StructuredSummaryNaming = Pick<
@@ -185,12 +190,33 @@ export function renamedStructuredStatusSummary(
     conversationNameSource: _source,
     forkedFrom: _forkedFrom,
     sleptAt: _sleptAt,
+    model: prevModel,
+    effort: prevEffort,
+    fastMode: prevFastMode,
+    serviceTier: prevServiceTier,
+    interactionMode: prevInteractionMode,
     ...rest
   } = previous
-  const summary = {
+  const model = record
+    ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
+    : prevModel
+  const effort = record ? record.options?.effort : prevEffort
+  const fastMode = record ? record.options?.fastMode : prevFastMode
+  const serviceTier = record ? record.options?.serviceTier : prevServiceTier
+  const interactionMode = record
+    ? isAgentSessionInteractionMode(record.options?.interactionMode)
+      ? record.options.interactionMode
+      : undefined
+    : prevInteractionMode
+  const summary: AgentSessionStatusSummary = {
     ...rest,
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
-    ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {})
+    ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(fastMode ? { fastMode } : {}),
+    ...(serviceTier ? { serviceTier } : {}),
+    ...(interactionMode ? { interactionMode } : {})
   }
   return structuredStatusSummariesEqual(previous, summary) ? null : summary
 }

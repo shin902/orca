@@ -59,28 +59,14 @@ if (baselineSource === null) {
   report.baselineMissing = true
 }
 // Both versions inspect this checkout and load the same parser and source inventory.
-const baselineImportPaths = {
-  './check-process-host-imports.mjs':
-    'config/scripts/static-analysis/process-boundaries/check-process-host-imports.mjs',
-  './static-module-specifiers.mjs':
-    'config/scripts/static-analysis/module-requests/static-module-specifiers.mjs',
-  './test-only-source-path.mjs':
-    'config/scripts/static-analysis/process-boundaries/test-only-source-path.mjs'
-}
 if (baselineSource !== null) {
+  // The baseline runs from the output directory, so its sibling and parent imports resolve from the source's.
   writeFileSync(
     baselinePath,
     baselineSource.replace(
-      /from '(\.\/[^']+)'/g,
+      /from '(\.\.?\/[^']+)'/g,
       (_, specifier) =>
-        `from '${
-          pathToFileURL(
-            path.resolve(
-              root,
-              baselineImportPaths[specifier] ?? path.posix.join('config/scripts', specifier)
-            )
-          ).href
-        }'`
+        `from '${pathToFileURL(path.resolve(root, path.dirname(sourcePath), specifier)).href}'`
     )
   )
 }
