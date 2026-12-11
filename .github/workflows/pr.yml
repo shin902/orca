@@ -389,7 +389,7 @@ jobs:
         env:
           PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
           # Review the fork delta, not unchanged code imported from the stable release.
-          ORCA_CODE_QUALITY_BASE: ${{ github.repository != 'stablyai/orca' && '6272306c5a5a59ed1c6b604896610bfadde180cc' || '' }}
+          ORCA_CODE_QUALITY_BASE: ${{ github.repository != 'stablyai/orca' && '4bc25c26e6925c18d440acee96522eb1917e4468' || '' }}
         run: |
           if [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
           node config/scripts/preflight/changed-checks/check-changed-code-quality.mjs "${{ github.event.pull_request.base.sha }}"
@@ -397,7 +397,7 @@ jobs:
       - name: Enforce React Doctor on changed lines
         env:
           # Review the fork delta, not unchanged code imported from the stable release.
-          ORCA_REACT_DOCTOR_BASE: ${{ github.repository != 'stablyai/orca' && '6272306c5a5a59ed1c6b604896610bfadde180cc' || '' }}
+          ORCA_REACT_DOCTOR_BASE: ${{ github.repository != 'stablyai/orca' && '4bc25c26e6925c18d440acee96522eb1917e4468' || '' }}
         run: |
           if [ -n "$ORCA_REACT_DOCTOR_BASE" ]; then
             git fetch --no-tags --depth=1 https://github.com/stablyai/orca.git "$ORCA_REACT_DOCTOR_BASE"
@@ -744,7 +744,7 @@ jobs:
     timeout-minutes: 180
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      ORCA_CROSS_VERSION_BASELINE_REF: v1.4.272
+      ORCA_CROSS_VERSION_BASELINE_REF: v1.4.304
 
     steps:
       # Fetch tags/full history for newest-release skew; shallow unit shards cannot supply it.
