@@ -284,5 +284,4 @@ export function applyTerminalAppearance(
       safeFit(pane)
     }
   }
-
 }
