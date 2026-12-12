@@ -3,12 +3,12 @@ import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
+import { detectTuiIdleBlockedReason } from './terminal-wait-detection'
 import {
   buildPtyTerminalWaitBlockedResult,
   buildPtyTerminalWaitResult
 } from './terminal-wait-results'
-import { buildTerminalWaitText } from './terminal-wait-tail-state'
+import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { settlesForMidTurnInput } from './terminal-delivery-refusal'
 import { evaluateTuiIdle, type QuietForegroundLane, type TuiIdleVerdict } from './tui-idle-evidence'
 import {
@@ -109,6 +109,9 @@ export class RuntimeTerminalIdlePolls {
     if (!this.sweepTimer) {
       this.sweepTimer = setInterval(() => this.sweep(), this.deps.intervalMs)
     }
+    // Why now, not at the sweep: a reattached pane counts only once it repaints, and a short wait
+    // can expire before the first sweep asks (#62190).
+    this.deps.requestReattachedRepaint?.(pty.ptyId)
     // Probe weak ready immediately; short automation waits may expire before the next sweep.
     if (verdict?.kind === 'ready-weak') {
       void this.tick(entry)
@@ -143,17 +146,15 @@ export class RuntimeTerminalIdlePolls {
   }
 
   private sample(entry: IdlePollEntry): IdlePollSample {
-    const { handle } = entry.waiter
+    const { handle, acceptsMidTurnInput, launchReadiness } = entry.waiter
     // PTY records mutate in place, so this captured reference remains live.
     const { pty } = entry
-    const readWaitText = () =>
-      buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
-    const evidence = ptyTuiIdleEvidence(this.evidenceSource, pty, readWaitText)
-    const verdict = evaluateTuiIdle({ ...evidence, launchReadiness: entry.waiter.launchReadiness })
+    const readWaitText = () => readTerminalWaitText(pty)
+    const evidence = ptyTuiIdleEvidence(this.evidenceSource, pty, readWaitText, acceptsMidTurnInput)
+    const verdict = evaluateTuiIdle({ ...evidence, launchReadiness })
     return {
       verdict,
-      takesInputNow:
-        !!entry.waiter.acceptsMidTurnInput && settlesForMidTurnInput(verdict, pty.ptyId, this.deps),
+      takesInputNow: !!acceptsMidTurnInput && settlesForMidTurnInput(verdict, pty.ptyId, this.deps),
       ptyId: pty.ptyId,
       ready: () => buildPtyTerminalWaitResult(handle, 'tui-idle', pty),
       blocked: (reason) => buildPtyTerminalWaitBlockedResult(handle, 'tui-idle', pty, reason),
@@ -330,7 +331,9 @@ export class RuntimeTerminalIdlePolls {
     }
     entry.screenReadInFlight = true
     return screenRead
-      .then((screen) => (screen ? detectTerminalWaitBlockedReason(screen) : null))
+      .then((screen) =>
+        screen ? detectTuiIdleBlockedReason(screen, this.deps.getPaneAgent(ptyId)) : null
+      )
       .finally(() => {
         entry.screenReadInFlight = false
       })

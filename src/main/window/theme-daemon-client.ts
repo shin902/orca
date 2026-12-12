@@ -1,12 +1,17 @@
 import WebSocket from 'ws'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { DesktopBackground } from '../../shared/desktop-background'
 
 const ORIGIN = 'http://127.0.0.1:17321'
-const themeResponseSchema = z.object({
-  theme: z.object({ revision: z.number().finite(), wallpaperUrl: z.string() }).nullable()
-})
-const eventSchema = z.object({ type: z.string(), enabled: z.boolean().optional() })
+const themeResponseSchema = lazyZodSchema(() =>
+  z.object({
+    theme: z.object({ revision: z.number().finite(), wallpaperUrl: z.string() }).nullable()
+  })
+)
+const eventSchema = lazyZodSchema(() =>
+  z.object({ type: z.string(), enabled: z.boolean().optional() })
+)
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp'])
 
 type ThemeUpdate = Partial<Pick<DesktopBackground, 'wallpaper' | 'enabled' | 'status'>>

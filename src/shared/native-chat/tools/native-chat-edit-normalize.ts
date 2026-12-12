@@ -6,7 +6,11 @@ import {
   type NativeChatEditFile,
   type NativeChatEditLine
 } from './native-chat-edit-model'
-import { editFilesFromPatchText, splitMoveMarker } from './native-chat-edit-patch-files'
+import {
+  editFilesFromPatchText,
+  nativeChatDiffChangedPaths,
+  splitMoveMarker
+} from './native-chat-edit-patch-files'
 import { editLinesFromUnifiedPatch, editLinesFromWholeFile } from './native-chat-unified-patch'
 import type { NativeChatEditPatch } from '../native-chat-types'
 
@@ -40,6 +44,10 @@ function linesFromEditPatch(patch: NativeChatEditPatch): NativeChatEditLine[] {
     let oldNo = hunk.oldStart
     let newNo = hunk.newStart
     for (const raw of hunk.lines) {
+      // `\ No newline at end of file` annotates the previous row; it is not a file line.
+      if (raw.startsWith('\\')) {
+        continue
+      }
       if (raw.startsWith('+')) {
         lines.push({ kind: 'add', text: raw.slice(1), oldLineNumber: null, newLineNumber: newNo })
         newNo += 1
@@ -157,7 +165,8 @@ function codexChangeFiles(changes: unknown[]): NativeChatEditFile[] {
     const change = record(entry)
     const path = text(change?.path)
     const diff = text(change?.diff)
-    if (!change || !path || !diff) {
+    // An empty add or delete is still a change (an empty file); only a missing diff is not.
+    if (!change || !path || diff === null) {
       return []
     }
     const kind = record(change.kind)
@@ -177,7 +186,7 @@ function codexChangeFiles(changes: unknown[]): NativeChatEditFile[] {
         })
       ]
     }
-    const parsed = editLinesFromUnifiedPatch(splitMoveMarker(diff).body)
+    const parsed = diff ? editLinesFromUnifiedPatch(splitMoveMarker(diff).body) : null
     if (!parsed) {
       return []
     }
@@ -254,5 +263,10 @@ export function editFilesFromToolPair(pair: {
   if (!patchText) {
     return null
   }
-  return editFilesFromPatchText(patchText, text(input?.path) ?? text(input?.file_path))
+  return editFilesFromPatchText(
+    patchText,
+    text(input?.path) ?? text(input?.file_path),
+    false,
+    nativeChatDiffChangedPaths(input?.paths)
+  )
 }
